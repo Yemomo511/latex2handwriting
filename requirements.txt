@@ -1,0 +1,8 @@
+# 数据准备与纸张后处理基础依赖
+datasets>=2.20.0
+matplotlib>=3.8.0
+pillow>=10.0.0
+numpy>=1.26.0
+opencv-python-headless>=4.9.0
+tqdm>=4.66.0
+pyyaml>=6.0.1

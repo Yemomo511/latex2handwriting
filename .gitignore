@@ -1,0 +1,19 @@
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 系统文件与环境变量
+.DS_Store
+.env
+
+# 数据集、训练权重与生成产物（大文件统一放 Google Drive 或本地忽略）
+data/
+outputs/
+checkpoints/
+*.safetensors
+*.ckpt
+*.pt
+*.pth

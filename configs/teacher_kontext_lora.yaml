@@ -1,0 +1,65 @@
+# ostris/ai-toolkit 训练配置文件：FLUX.1-Kontext-dev 老师模型 LoRA 微调
+# 适用硬件：Google Colab G4（高显存单卡，开启 bf16 全精度训练与多宽高比桶）
+# 提示：在 Colab 中运行时，请确认下方路径与 Google Drive 挂载目录一致
+
+job: extension
+config:
+  # 本次实验名称，输出目录将自动创建在 output_folder/<name>
+  name: "latex2handwriting_teacher_kontext_v1"
+  process:
+    - type: "sd_trainer"
+      # 所有权重与预览图直接写入 Google Drive，防止 Colab 断连丢失进度
+      training_folder: "/content/drive/MyDrive/latex2handwriting/outputs"
+      device: "cuda:0"
+      network:
+        type: "lora"
+        # 公式笔迹与结构迁移对细节要求较高，rank=32 兼顾表现力与体积
+        linear: 32
+        linear_alpha: 32
+      save:
+        dtype: float16
+        # 每 250 步保存一次 Checkpoint，方便挑出“最像手写且符号未漂移”的最佳版本
+        save_every: 250
+        max_step_saves_to_keep: 6
+      datasets:
+        # target 文件夹存放真实手写图及同名 .txt 指令；control_path 存放对应印刷体参考图
+        - folder_path: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/train/target"
+          control_path: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/train/source"
+          caption_ext: "txt"
+          caption_dropout_rate: 0.05
+          # 公式多为扁长条或中等尺寸，开启多分辨率桶避免硬压成正方形导致上下标变形
+          resolution: [512, 768, 1024]
+      train:
+        batch_size: 2
+        steps: 2000
+        gradient_accumulation: 2
+        train_unet: true
+        train_text_encoder: false
+        gradient_checkpointing: true
+        noise_scheduler: "flowmatch"
+        optimizer: "adamw8bit"
+        lr: 1e-4
+        dtype: "bf16"
+        ema_config:
+          use_ema: true
+          ema_decay: 0.99
+      model:
+        name_or_path: "black-forest-labs/FLUX.1-Kontext-dev"
+        arch: "flux_kontext"
+        # G4 显存充裕，关闭量化以获得最高训练精度；若显存紧张可改为 true
+        quantize: false
+      sample:
+        sampler: "flowmatch"
+        sample_every: 250
+        width: 1024
+        height: 512
+        guidance_scale: 3.5
+        sample_steps: 24
+        seed: 42
+        walk_seed: false
+        # 训练期间定时拿留存评测集里的未见印刷公式做预览，肉眼监控手写化进度
+        prompts:
+          - prompt: "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate."
+            ctrl_img: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01601.png"
+          - prompt: "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate."
+            ctrl_img: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01602.png"
