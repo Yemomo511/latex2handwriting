@@ -27,12 +27,13 @@ config:
           control_path: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/train/source"
           caption_ext: "txt"
           caption_dropout_rate: 0.05
+          cache_latents_to_disk: true
           # 公式多为扁长条或中等尺寸，开启多分辨率桶避免硬压成正方形导致上下标变形
           resolution: [512, 768, 1024]
       train:
         batch_size: 1
         steps: 2000
-        gradient_accumulation: 4
+        gradient_accumulation_steps: 4
         train_unet: true
         train_text_encoder: false
         gradient_checkpointing: true
@@ -55,6 +56,7 @@ config:
         height: 512
         guidance_scale: 3.5
         sample_steps: 24
+        neg: ""
         seed: 42
         walk_seed: false
         # 训练期间定时拿留存评测集里的未见印刷公式做预览，肉眼监控手写化进度（ai-toolkit 通过 --ctrl_img 传入参考图）
