@@ -30,9 +30,9 @@ config:
           # 公式多为扁长条或中等尺寸，开启多分辨率桶避免硬压成正方形导致上下标变形
           resolution: [512, 768, 1024]
       train:
-        batch_size: 2
+        batch_size: 1
         steps: 2000
-        gradient_accumulation: 2
+        gradient_accumulation: 4
         train_unet: true
         train_text_encoder: false
         gradient_checkpointing: true
@@ -46,8 +46,8 @@ config:
       model:
         name_or_path: "black-forest-labs/FLUX.1-Kontext-dev"
         arch: "flux_kontext"
-        # G4 显存充裕，关闭量化以获得最高训练精度；若显存紧张可改为 true
-        quantize: false
+        # A100 40GB 显存下开启量化底座（约占 22GB 显存），避免加载 12B DiT + T5-XXL 时 OOM
+        quantize: true
       sample:
         sampler: "flowmatch"
         sample_every: 250
