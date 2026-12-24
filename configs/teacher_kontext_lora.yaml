@@ -57,9 +57,7 @@ config:
         sample_steps: 24
         seed: 42
         walk_seed: false
-        # 训练期间定时拿留存评测集里的未见印刷公式做预览，肉眼监控手写化进度
+        # 训练期间定时拿留存评测集里的未见印刷公式做预览，肉眼监控手写化进度（ai-toolkit 通过 --ctrl_img 传入参考图）
         prompts:
-          - prompt: "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate."
-            ctrl_img: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01601.png"
-          - prompt: "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate."
-            ctrl_img: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01602.png"
+          - "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01601.png"
+          - "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01602.png"
