@@ -1,0 +1,45 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Colab: 查看运行中会话与算力余额",
+      "type": "shell",
+      "command": "~/.local/bin/colab sessions && ~/.local/bin/colab usage",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Colab: 挂载 Google Drive (l2h)",
+      "type": "shell",
+      "command": "~/.local/bin/colab drivemount -s l2h",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Colab: 远端同步最新 Git 代码 (l2h)",
+      "type": "shell",
+      "command": "~/.local/bin/colab exec -s l2h -f /dev/stdin <<< \"import subprocess; subprocess.run(['git', '-C', '/content/latex2handwriting', 'pull'], check=True)\"",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Colab: 释放所有实例（停止计费）",
+      "type": "shell",
+      "command": "~/.local/bin/colab stop --all",
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    }
+  ]
+}

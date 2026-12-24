@@ -231,11 +231,16 @@ def tight_crop_and_center(
 
 def extract_latex_and_strokes(sample: dict[str, Any]) -> tuple[str | None, Any]:
     """
-    兼容不同 HuggingFace MathWriting 镜像的字段命名，提取 (latex, strokes)。
+    兼容不同 HuggingFace MathWriting 镜像的字段命名，提取 (latex, strokes/image)。
+    优先采用 normalized_label，并自动跳过纯单符号（symbols）样本。
     """
+    if sample.get("source") == "symbols":
+        return None, None
+
     latex = (
-        sample.get("latex")
+        sample.get("normalized_label")
         or sample.get("normalized_latex")
+        or sample.get("latex")
         or sample.get("label")
         or sample.get("text")
     )
@@ -303,7 +308,18 @@ def parse_args() -> argparse.Namespace:
         default="andito/mathwriting-google",
         help="HuggingFace 数据集名称（默认 andito/mathwriting-google）",
     )
-    parser.add_argument("--split", type=str, default="train", help="数据集切分名")
+    parser.add_argument(
+        "--split",
+        type=str,
+        default="validation",
+        help="训练集切分名（MathWriting 的 validation 含 1.5 万条纯真实人类手写完整公式，无单符号噪音）",
+    )
+    parser.add_argument(
+        "--eval-split",
+        type=str,
+        default="test",
+        help="评测集切分名（与训练集完全隔离，避免数据泄露）",
+    )
     parser.add_argument("--train-count", type=int, default=1600, help="训练集配对数量")
     parser.add_argument("--eval-count", type=int, default=100, help="留存评测集配对数量")
     parser.add_argument("--canvas-width", type=int, default=1024, help="统一画布宽度")
@@ -356,59 +372,87 @@ def main() -> None:
         args.canvas_height,
     )
 
-    sample_stream = (
-        iter_synthetic_smoke_samples()
-        if args.dry_run_synthetic
-        else iter_mathwriting_samples(args.dataset_name, args.split)
-    )
+    def process_split(
+        stream: Iterable[dict[str, Any]],
+        quota: int,
+        start_idx: int,
+        src_dir: Path,
+        tgt_dir: Path,
+        desc: str,
+        collect_manifest: bool = False,
+    ) -> tuple[int, int, int, list[dict[str, str]]]:
+        """遍历单个数据集切分，渲染并落盘指定数量的配对样本。"""
+        saved = 0
+        skip_len = 0
+        skip_render = 0
+        records: list[dict[str, str]] = []
+        pbar = tqdm(total=quota, desc=desc)
+        for raw_sample in stream:
+            if saved >= quota:
+                break
+            latex, handwriting_data = extract_latex_and_strokes(raw_sample)
+            if not latex or handwriting_data is None:
+                skip_render += 1
+                continue
+            if not (args.min_latex_len <= len(latex) <= args.max_latex_len):
+                skip_len += 1
+                continue
+            printed_raw = render_latex_to_image(latex)
+            if printed_raw is None:
+                skip_render += 1
+                continue
+            if isinstance(handwriting_data, Image.Image):
+                handwritten_raw = handwriting_data.convert("RGB")
+            else:
+                handwritten_raw = render_strokes_to_image(handwriting_data)
+            if handwritten_raw is None:
+                skip_render += 1
+                continue
+            source_aligned = tight_crop_and_center(printed_raw, args.canvas_width, args.canvas_height)
+            target_aligned = tight_crop_and_center(handwritten_raw, args.canvas_width, args.canvas_height)
+            if source_aligned is None or target_aligned is None:
+                skip_render += 1
+                continue
 
-    saved_count = 0
-    skipped_len = 0
-    skipped_render = 0
-    eval_records: list[dict[str, str]] = []
+            saved += 1
+            sample_id = f"mw_{start_idx + saved:05d}"
+            save_pair(sample_id, source_aligned, target_aligned, args.prompt, src_dir, tgt_dir)
+            if collect_manifest:
+                records.append({"id": sample_id, "latex": latex})
+            pbar.update(1)
+        pbar.close()
+        return saved, skip_len, skip_render, records
 
-    pbar = tqdm(total=target_total, desc="渲染配对公式")
-    for raw_sample in sample_stream:
-        if saved_count >= target_total:
-            break
+    if args.dry_run_synthetic:
+        all_smoke = list(iter_synthetic_smoke_samples())
+        tr_saved, tr_slen, tr_sren, _ = process_split(
+            all_smoke[:4], 4, 0, train_source_dir, train_target_dir, "渲染训练(冒烟)"
+        )
+        ev_saved, ev_slen, ev_sren, eval_records = process_split(
+            all_smoke[4:], 2, 4, eval_source_dir, eval_target_dir, "渲染评测(冒烟)", collect_manifest=True
+        )
+    else:
+        tr_saved, tr_slen, tr_sren, _ = process_split(
+            iter_mathwriting_samples(args.dataset_name, args.split),
+            args.train_count,
+            0,
+            train_source_dir,
+            train_target_dir,
+            f"渲染训练集({args.split})",
+        )
+        ev_saved, ev_slen, ev_sren, eval_records = process_split(
+            iter_mathwriting_samples(args.dataset_name, args.eval_split),
+            args.eval_count,
+            tr_saved,
+            eval_source_dir,
+            eval_target_dir,
+            f"渲染评测集({args.eval_split})",
+            collect_manifest=True,
+        )
 
-        latex, handwriting_data = extract_latex_and_strokes(raw_sample)
-        if not latex or handwriting_data is None:
-            skipped_render += 1
-            continue
-
-        if not (args.min_latex_len <= len(latex) <= args.max_latex_len):
-            skipped_len += 1
-            continue
-
-        printed_raw = render_latex_to_image(latex)
-        if printed_raw is None:
-            skipped_render += 1
-            continue
-
-        if isinstance(handwriting_data, Image.Image):
-            handwritten_raw = handwriting_data.convert("RGB")
-        else:
-            handwritten_raw = render_strokes_to_image(handwriting_data)
-        if handwritten_raw is None:
-            skipped_render += 1
-            continue
-
-        source_aligned = tight_crop_and_center(printed_raw, args.canvas_width, args.canvas_height)
-        target_aligned = tight_crop_and_center(handwritten_raw, args.canvas_width, args.canvas_height)
-        if source_aligned is None or target_aligned is None:
-            skipped_render += 1
-            continue
-
-        saved_count += 1
-        sample_id = f"mw_{saved_count:05d}"
-        if saved_count <= train_quota:
-            save_pair(sample_id, source_aligned, target_aligned, args.prompt, train_source_dir, train_target_dir)
-        else:
-            save_pair(sample_id, source_aligned, target_aligned, args.prompt, eval_source_dir, eval_target_dir)
-            eval_records.append({"id": sample_id, "latex": latex})
-        pbar.update(1)
-    pbar.close()
+    saved_count = tr_saved + ev_saved
+    skipped_len = tr_slen + ev_slen
+    skipped_render = tr_sren + ev_sren
 
     # 将留存评测集的原始 LaTeX 落盘，后续用公式 OCR 自动评测时作为真值对照
     manifest_path = args.output_dir / "eval" / "eval_manifest.jsonl"
