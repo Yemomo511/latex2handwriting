@@ -5,7 +5,7 @@
 job: extension
 config:
   # 本次实验名称，输出目录将自动创建在 output_folder/<name>
-  name: "latex2handwriting_teacher_kontext_v1"
+  name: "latex2handwriting_teacher_kontext_hme_v1"
   process:
     - type: "sd_trainer"
       # 所有权重与预览图直接写入 Google Drive，防止 Colab 断连丢失进度
@@ -22,9 +22,9 @@ config:
         save_every: 250
         max_step_saves_to_keep: 6
       datasets:
-        # target 文件夹存放真实手写图及同名 .txt 指令；control_path 存放对应印刷体参考图
-        - folder_path: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/train/target"
-          control_path: "/content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/train/source"
+        # target 文件夹存放洗白后的 HME100K 真实 0.5mm 中性笔手写图及同名 .txt 指令；control_path 存放对应印刷参考图
+        - folder_path: "/content/drive/MyDrive/latex2handwriting/data/hme100k_v1/train/target"
+          control_path: "/content/drive/MyDrive/latex2handwriting/data/hme100k_v1/train/source"
           caption_ext: "txt"
           caption_dropout_rate: 0.05
           cache_latents_to_disk: true
@@ -32,18 +32,17 @@ config:
           resolution: [512, 768, 1024]
       train:
         batch_size: 1
-        steps: 2000
-        gradient_accumulation_steps: 4
+        # 关闭 EMA + 梯度累积改为 1 + lr=2e-4，在 A100 上约 30~40 分钟即可跑完 1500 步并快速脱离印刷体
+        steps: 1500
+        gradient_accumulation_steps: 1
         train_unet: true
         train_text_encoder: false
         gradient_checkpointing: true
         noise_scheduler: "flowmatch"
         optimizer: "adamw8bit"
-        lr: 1e-4
+        lr: 2e-4
+        timestep_type: "weighted"
         dtype: "bf16"
-        ema_config:
-          use_ema: true
-          ema_decay: 0.99
       model:
         name_or_path: "black-forest-labs/FLUX.1-Kontext-dev"
         arch: "flux_kontext"
@@ -61,5 +60,5 @@ config:
         walk_seed: false
         # 训练期间定时拿留存评测集里的未见印刷公式做预览，肉眼监控手写化进度（ai-toolkit 通过 --ctrl_img 传入参考图）
         prompts:
-          - "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01601.png"
-          - "Rewrite the printed mathematical formula into natural neat handwritten black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/mathwriting_v1/eval/source/mw_01602.png"
+          - "Rewrite the printed mathematical formula into natural neat handwritten 0.5mm black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/hme100k_v1/eval/source/hme_01601.png"
+          - "Rewrite the printed mathematical formula into natural neat handwritten 0.5mm black gel pen strokes on clean white paper, keeping every mathematical symbol, subscript, superscript, and fraction strictly accurate. --ctrl_img /content/drive/MyDrive/latex2handwriting/data/hme100k_v1/eval/source/hme_01602.png"
